@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TXT Reader</title>
+  <style>
+    :root {
+      --bg: #f6f5f1;
+      --surface: #ffffff;
+      --text: #1f1f1c;
+      --muted: #6b6b64;
+      --border: #dcdad2;
+      --accent: #2f5d50;
+      --accent-hover: #244a40;
+      --accent-text: #ffffff;
+      --drop: #e8f0ec;
+      --danger: #9b2c2c;
+      --mark: #ffe58a;
+      --mark-current: #ff9f43;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #151614;
+        --surface: #1e201d;
+        --text: #e8e6df;
+        --muted: #9a9a90;
+        --border: #34362f;
+        --accent: #6fb39c;
+        --accent-hover: #86c5af;
+        --accent-text: #0f1a16;
+        --drop: #1f2b26;
+        --danger: #e08a8a;
+        --mark: #5c4d12;
+        --mark-current: #b8691c;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    h1 {
+      font-size: 1.05rem;
+      font-weight: 650;
+      margin: 0;
+      margin-right: auto;
+      letter-spacing: 0.01em;
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      font: inherit;
+      font-size: 0.9rem;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: var(--muted);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    button.copied {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: var(--accent);
+    }
+
+    button.failed {
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    .meta {
+      display: none;
+      flex-wrap: wrap;
+      gap: 6px 18px;
+      padding: 8px 20px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .meta.visible {
+      display: flex;
+    }
+
+    .meta strong {
+      color: var(--text);
+      font-weight: 600;
+      word-break: break-all;
+    }
+
+    main {
+      flex: 1;
+      min-height: 0;
+      padding: 16px 20px 20px;
+      display: flex;
+    }
+
+    .stage {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+    }
+
+    .stage.dragging {
+      background: var(--drop);
+      border-color: var(--accent);
+      border-style: dashed;
+    }
+
+    .empty {
+      margin: auto;
+      text-align: center;
+      padding: 24px;
+      color: var(--muted);
+      max-width: 420px;
+      line-height: 1.5;
+    }
+
+    .empty .big {
+      font-size: 1.05rem;
+      color: var(--text);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+
+    .empty button {
+      margin-top: 14px;
+    }
+
+    .error {
+      color: var(--danger);
+      margin-top: 10px;
+      font-size: 0.9rem;
+    }
+
+    #reader {
+      display: none;
+      flex: 1;
+      margin: 0;
+      padding: 20px 24px;
+      overflow: auto;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.92rem;
+      line-height: 1.6;
+      tab-size: 4;
+    }
+
+    .stage.has-text #reader {
+      display: block;
+    }
+
+    .stage.has-text .empty {
+      display: none;
+    }
+
+    /* Find bar */
+    .findbar {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      padding: 8px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .findbar.visible {
+      display: flex;
+    }
+
+    .findbar input[type="search"] {
+      flex: 1 1 200px;
+      min-width: 0;
+      font: inherit;
+      font-size: 0.92rem;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .findbar input[type="search"]:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .findbar input[type="search"].nomatch {
+      border-color: var(--danger);
+    }
+
+    .find-count {
+      font-size: 0.82rem;
+      color: var(--muted);
+      min-width: 74px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .find-nav {
+      display: flex;
+      gap: 4px;
+    }
+
+    .find-nav button,
+    .findbar .close {
+      padding: 6px 10px;
+      line-height: 1;
+    }
+
+    .findbar label.opt {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .findbar label.opt input {
+      accent-color: var(--accent);
+      margin: 0;
+    }
+
+    #reader mark {
+      background: var(--mark);
+      color: inherit;
+      border-radius: 2px;
+    }
+
+    #reader mark.current {
+      background: var(--mark-current);
+      outline: 2px solid var(--mark-current);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    @media (max-width: 520px) {
+      header {
+        padding: 12px 14px;
+      }
+
+      .meta,
+      main,
+      .findbar {
+        padding-left: 14px;
+        padding-right: 14px;
+      }
+
+      #reader {
+        padding: 14px;
+        font-size: 0.86rem;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h1>TXT Reader</h1>
+    <div class="actions">
+      <button id="openBtn" type="button">Open file</button>
+      <button id="openBtn" type="button"><a href="formatting_theme.html" class="nav-btn">A</a></button>
+      <button id="findBtn" type="button" disabled aria-expanded="false" aria-controls="findbar"
+        title="Find in text (Ctrl/Cmd+F)">Find</button>
+      <button id="copyBtn" type="button" class="primary" disabled>Copy</button>
+      <button id="clearBtn" type="button" disabled>Clear</button>
+    </div>
+    <input id="fileInput" class="sr-only" type="file" accept=".txt,text/plain" tabindex="-1" aria-hidden="true">
+  </header>
+
+  <div class="meta" id="meta">
+    <span>File: <strong id="metaName"></strong></span>
+    <span>Size: <strong id="metaSize"></strong></span>
+    <span>Words: <strong id="metaWords"></strong></span>
+    <span>Characters: <strong id="metaChars"></strong></span>
+    <span>Lines: <strong id="metaLines"></strong></span>
+  </div>
+
+  <div class="findbar" id="findbar" role="search">
+    <input id="findInput" type="search" placeholder="Find word or phrase…" aria-label="Find in text" autocomplete="off"
+      autocapitalize="off" spellcheck="false">
+    <span class="find-count" id="findCount" aria-live="polite"></span>
+    <div class="find-nav">
+      <button id="findPrev" type="button" aria-label="Previous match"
+        title="Previous match (Shift+Enter)">&#8593;</button>
+      <button id="findNext" type="button" aria-label="Next match" title="Next match (Enter)">&#8595;</button>
+    </div>
+    <label class="opt"><input type="checkbox" id="optCase"> Match case</label>
+    <label class="opt"><input type="checkbox" id="optWord"> Whole word</label>
+    <button id="findClose" class="close" type="button" aria-label="Close find" title="Close (Esc)">&#10005;</button>
+  </div>
+
+  <main>
+    <div class="stage" id="stage">
+      <div class="empty" id="empty">
+        <div class="big">Drop a .txt file here</div>
+        <div>or choose one from your device. Files are read in your browser and never uploaded anywhere.</div>
+        <button type="button" id="emptyOpenBtn">Choose a .txt file</button>
+        <div class="error" id="error" role="alert"></div>
+      </div>
+      <pre id="reader" tabindex="0" aria-label="File contents"></pre>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var fileInput = document.getElementById('fileInput');
+      var openBtn = document.getElementById('openBtn');
+      var emptyOpenBtn = document.getElementById('emptyOpenBtn');
+      var copyBtn = document.getElementById('copyBtn');
+      var clearBtn = document.getElementById('clearBtn');
+      var stage = document.getElementById('stage');
+      var reader = document.getElementById('reader');
+      var meta = document.getElementById('meta');
+      var errorEl = document.getElementById('error');
+      var findBtn = document.getElementById('findBtn');
+      var findBar = document.getElementById('findbar');
+      var findInput = document.getElementById('findInput');
+      var findCount = document.getElementById('findCount');
+      var findPrev = document.getElementById('findPrev');
+      var findNext = document.getElementById('findNext');
+      var findClose = document.getElementById('findClose');
+      var optCase = document.getElementById('optCase');
+      var optWord = document.getElementById('optWord');
+
+      var currentText = '';      // the full text of the loaded file; Copy uses this
+      var copyResetTimer = null;
+
+      function formatSize(bytes) {
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+      }
+
+      function setError(msg) { errorEl.textContent = msg || ''; }
+
+      function showText(text, file) {
+        currentText = text;
+        reader.textContent = text;
+        reader.scrollTop = 0;
+        stage.classList.add('has-text');
+        copyBtn.disabled = false;
+        clearBtn.disabled = false;
+        findBtn.disabled = false;
+        matches = []; current = -1;
+        if (isFindOpen()) runFind();
+
+        var trimmed = text.trim();
+        var words = trimmed ? trimmed.split(/\s+/).length : 0;
+        var lines = text.length ? text.split(/\r\n|\r|\n/).length : 0;
+        document.getElementById('metaName').textContent = file.name;
+        document.getElementById('metaSize').textContent = formatSize(file.size);
+        document.getElementById('metaWords').textContent = words.toLocaleString();
+        document.getElementById('metaChars').textContent = text.length.toLocaleString();
+        document.getElementById('metaLines').textContent = lines.toLocaleString();
+        meta.classList.add('visible');
+        setError('');
+        resetCopyButton();
+      }
+
+      function clearAll() {
+        currentText = '';
+        reader.textContent = '';
+        stage.classList.remove('has-text');
+        meta.classList.remove('visible');
+        copyBtn.disabled = true;
+        clearBtn.disabled = true;
+        findBtn.disabled = true;
+        resetFind();
+        fileInput.value = '';
+        setError('');
+        resetCopyButton();
+      }
+
+      function loadFile(file) {
+        if (!file) return;
+        var looksLikeText = /\.txt$/i.test(file.name) || file.type === 'text/plain';
+        if (!looksLikeText) {
+          setError('"' + file.name + '" is not a .txt file. Please choose a plain text file.');
+          return;
+        }
+        var fr = new FileReader();
+        fr.onload = function () { showText(String(fr.result), file); };
+        fr.onerror = function () { setError('Could not read that file. Please try again.'); };
+        fr.readAsText(file); // UTF-8 by default
+      }
+
+      // ----- Copy -----
+      function setCopyState(label, cls) {
+        copyBtn.textContent = label;
+        copyBtn.classList.remove('copied', 'failed');
+        if (cls) copyBtn.classList.add(cls);
+      }
+
+      function resetCopyButton() {
+        clearTimeout(copyResetTimer);
+        setCopyState('Copy all text', '');
+      }
+
+      function flashCopyState(label, cls) {
+        setCopyState(label, cls);
+        clearTimeout(copyResetTimer);
+        copyResetTimer = setTimeout(resetCopyButton, 2000);
+      }
+
+      function fallbackCopy(text) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '0';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        document.body.removeChild(ta);
+        return ok;
+      }
+
+      function copyAll() {
+        if (!currentText) return;
+        var text = currentText;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(
+            function () { flashCopyState('Copied!', 'copied'); },
+            function () {
+              if (fallbackCopy(text)) flashCopyState('Copied!', 'copied');
+              else flashCopyState('Copy failed', 'failed');
+            }
+          );
+        } else if (fallbackCopy(text)) {
+          flashCopyState('Copied!', 'copied');
+        } else {
+          flashCopyState('Copy failed', 'failed');
+        }
+      }
+
+      // ----- Find -----
+      var MAX_MATCHES = 20000;
+      var matches = [];          // <mark> elements for the current search
+      var current = -1;          // index of the highlighted match
+      var truncated = false;     // true when the match cap was hit
+      var findTimer = null;
+
+      function isFindOpen() { return findBar.classList.contains('visible'); }
+
+      function escapeRegExp(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+      function buildRegex(query) {
+        // Spaces in the query match any run of whitespace, so phrases also match across line breaks.
+        var pat = escapeRegExp(query).replace(/\s+/g, '\\s+');
+        var flags = 'gu' + (optCase.checked ? '' : 'i');
+        if (optWord.checked) {
+          return { re: new RegExp('(^|[^\\p{L}\\p{N}_])(' + pat + ')(?![\\p{L}\\p{N}_])', flags), grouped: true };
+        }
+        return { re: new RegExp(pat, flags), grouped: false };
+      }
+
+      function setCount(text, noMatch) {
+        findCount.textContent = text;
+        findInput.classList.toggle('nomatch', !!noMatch);
+      }
+
+      function updateCount() {
+        if (!matches.length) return;
+        setCount((current + 1).toLocaleString() + ' / ' + matches.length.toLocaleString() + (truncated ? '+' : ''), false);
+      }
+
+      function restorePlainText() {
+        var top = reader.scrollTop;
+        reader.textContent = currentText;
+        reader.scrollTop = top;
+      }
+
+      function runFind() {
+        clearTimeout(findTimer);
+        findTimer = null;
+        var query = findInput.value;
+        var hadMarks = matches.length > 0;
+        matches = []; current = -1; truncated = false;
+
+        if (!currentText || !query.trim()) {
+          if (hadMarks) restorePlainText();
+          setCount('', false);
+          return;
+        }
+
+        var built = buildRegex(query), re = built.re, ranges = [], m;
+        while ((m = re.exec(currentText)) !== null) {
+          var start = m.index + (built.grouped ? m[1].length : 0);
+          var len = (built.grouped ? m[2] : m[0]).length;
+          ranges.push([start, start + len]);
+          if (ranges.length >= MAX_MATCHES) { truncated = true; break; }
+        }
+
+        if (!ranges.length) {
+          if (hadMarks) restorePlainText();
+          setCount('No matches', true);
+          return;
+        }
+
+        var frag = document.createDocumentFragment(), pos = 0;
+        ranges.forEach(function (r) {
+          if (r[0] > pos) frag.appendChild(document.createTextNode(currentText.slice(pos, r[0])));
+          var mk = document.createElement('mark');
+          mk.textContent = currentText.slice(r[0], r[1]);
+          frag.appendChild(mk);
+          matches.push(mk);
+          pos = r[1];
+        });
+        if (pos < currentText.length) frag.appendChild(document.createTextNode(currentText.slice(pos)));
+        reader.textContent = '';
+        reader.appendChild(frag);
+        goTo(0);
+      }
+
+      function goTo(i) {
+        if (!matches.length) return;
+        if (current >= 0 && matches[current]) matches[current].classList.remove('current');
+        current = (i + matches.length) % matches.length;
+        var el = matches[current];
+        el.classList.add('current');
+        var er = el.getBoundingClientRect(), rr = reader.getBoundingClientRect();
+        reader.scrollTop += (er.top - rr.top) - (reader.clientHeight - er.height) / 2;
+        updateCount();
+      }
+
+      function step(delta) {
+        if (findTimer) runFind();            // apply a pending (debounced) search first
+        if (matches.length) goTo(current + delta);
+      }
+
+      function scheduleFind() {
+        clearTimeout(findTimer);
+        if (currentText.length > 300000) findTimer = setTimeout(runFind, 150);
+        else runFind();
+      }
+
+      function openFind() {
+        if (!currentText) return;
+        var sel = window.getSelection && window.getSelection();
+        var picked = sel ? String(sel) : '';
+        if (picked && picked.length <= 100 && picked.indexOf('\n') === -1 && sel.anchorNode && reader.contains(sel.anchorNode)) {
+          findInput.value = picked;
+        }
+        findBar.classList.add('visible');
+        findBtn.setAttribute('aria-expanded', 'true');
+        findInput.focus();
+        findInput.select();
+        runFind();
+      }
+
+      function closeFind() {
+        clearTimeout(findTimer);
+        findTimer = null;
+        findBar.classList.remove('visible');
+        findBtn.setAttribute('aria-expanded', 'false');
+        if (matches.length) restorePlainText();
+        matches = []; current = -1; truncated = false;
+        setCount('', false);
+      }
+
+      function resetFind() {
+        closeFind();
+        findInput.value = '';
+      }
+
+      findBtn.addEventListener('click', function () { if (isFindOpen()) closeFind(); else openFind(); });
+      findClose.addEventListener('click', function () { closeFind(); findBtn.focus(); });
+      findNext.addEventListener('click', function () { step(1); });
+      findPrev.addEventListener('click', function () { step(-1); });
+      findInput.addEventListener('input', scheduleFind);
+      optCase.addEventListener('change', runFind);
+      optWord.addEventListener('change', runFind);
+      findInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
+      });
+      findBar.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') { e.preventDefault(); closeFind(); findBtn.focus(); }
+      });
+      document.addEventListener('keydown', function (e) {
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === 'f' && currentText) {
+          e.preventDefault();
+          openFind();
+        } else if (e.key === 'F3' && isFindOpen()) {
+          e.preventDefault();
+          step(e.shiftKey ? -1 : 1);
+        }
+      });
+
+      // ----- Events -----
+      function pickFile() { fileInput.click(); }
+      openBtn.addEventListener('click', pickFile);
+      emptyOpenBtn.addEventListener('click', pickFile);
+      fileInput.addEventListener('change', function () { loadFile(fileInput.files[0]); });
+      copyBtn.addEventListener('click', copyAll);
+      clearBtn.addEventListener('click', clearAll);
+
+      // Drag and drop (works anywhere on the page)
+      var dragDepth = 0;
+      window.addEventListener('dragenter', function (e) {
+        e.preventDefault();
+        dragDepth++;
+        stage.classList.add('dragging');
+      });
+      window.addEventListener('dragover', function (e) { e.preventDefault(); });
+      window.addEventListener('dragleave', function (e) {
+        e.preventDefault();
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) stage.classList.remove('dragging');
+      });
+      window.addEventListener('drop', function (e) {
+        e.preventDefault();
+        dragDepth = 0;
+        stage.classList.remove('dragging');
+        var files = e.dataTransfer && e.dataTransfer.files;
+        if (files && files.length) loadFile(files[0]);
+      });
+    })();
+  </script>
+</body>
+
+</html>
